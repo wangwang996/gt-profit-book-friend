@@ -9,17 +9,40 @@ st.title("📊 Gametrade 出单利润台账")
 # 侧边栏全局参数
 with st.sidebar:
     st.header("⚙️ 全局参数")
-    rate_jpy_cny = st.number_input("汇率 日元→人民币", value=0.0410, step=0.0001)
-    gt_fee_pct = st.number_input("Gametrade 平台费率(%)", value=8.80, step=0.01)
-    gt_fixed_fee_jpy = st.number_input("GT提现固定手续费(日元)", value=0, step=100)
-    wise_fee_pct = st.number_input("Wise兑换费率(%)", value=0.00, step=0.01)
+    rate_jpy_cny = st.number_input(
+        "汇率 日元→人民币",
+        value=0.0410,
+        step=0.0001,
+        format="%.4f",
+        key="rate_input"
+    )
+    gt_fee_pct = st.number_input(
+        "Gametrade 平台费率(%)",
+        value=8.80,
+        step=0.01,
+        format="%.2f",
+        key="gt_fee"
+    )
+    gt_fixed_fee_jpy = st.number_input(
+        "GT提现固定手续费(日元)",
+        value=0,
+        step=100,
+        key="gt_fixed"
+    )
+    wise_fee_pct = st.number_input(
+        "Wise兑换费率(%)",
+        value=0.00,
+        step=0.01,
+        format="%.2f",
+        key="wise_fee"
+    )
 
     st.warning("免费 Streamlit 容器休眠重启会清空内存台账！务必定期导出 CSV 备份")
-    if st.button("清空全部台账（不可恢复）"):
+    if st.button("清空全部台账（不可恢复）", key="clear_all"):
         st.session_state["orders"] = pd.DataFrame(
             columns=["时间", "售出金额(日元)", "游戏名称", "淘宝进货价(元)", "垫款人", "备注", "到手人民币", "净利润"]
         )
-        st.success("台账已清空！")
+        st.success("✅ 台账已清空！")
 
 # 初始化订单表
 if "orders" not in st.session_state:
@@ -30,8 +53,8 @@ if "orders" not in st.session_state:
 df = st.session_state["orders"].copy()
 
 # ---------------- 导入 CSV 恢复台账 ----------------
-st.subheader("📥 导入CSV备份恢复台账（较少使用）")
-upload_file = st.file_uploader("上传备份CSV文件恢复数据", type=["csv"])
+st.subheader("📥 导入CSV备份恢复台账")
+upload_file = st.file_uploader("上传备份CSV文件恢复数据", type=["csv"], key="upload_csv")
 if upload_file is not None:
     try:
         load_df = pd.read_csv(upload_file, encoding="utf-8-sig")
@@ -51,8 +74,8 @@ def get_csv_bytes(dataframe):
 # ---------------- 快速试算 ----------------
 st.subheader("⚡快速试算（临时预览，不写入台账）")
 col1, col2 = st.columns(2)
-sell_jpy = col1.number_input("试算：售价日元", value=0, step=100)
-buy_cny = col2.number_input("试算：淘宝进货价(元)", value=0.00, step=0.1)
+sell_jpy = col1.number_input("试算：售价日元", value=0, step=100, key="test_sell")
+buy_cny = col2.number_input("试算：淘宝进货价(元)", value=0.00, step=0.1, format="%.2f", key="test_buy")
 
 if sell_jpy > 0:
     after_platform = sell_jpy * (1 - gt_fee_pct / 100)
@@ -63,13 +86,13 @@ if sell_jpy > 0:
 
 # ---------------- 添加新订单 ----------------
 st.subheader("➕ 添加新订单（自动记录北京时间）")
-sell_jpy_input = st.number_input("售出金额（日元）", value=0, step=100)
-game_name = st.text_input("游戏名称")
-buy_price_input = st.number_input("淘宝进货价（元）", value=0.00, step=0.1)
-payer = st.text_input("垫款人")
-note = st.text_input("备注")
+sell_jpy_input = st.number_input("售出金额（日元）", value=0, step=100, key="add_sell")
+game_name = st.text_input("游戏名称", key="add_game")
+buy_price_input = st.number_input("淘宝进货价（元）", value=0.00, step=0.1, format="%.2f", key="add_buy")
+payer = st.text_input("垫款人", key="add_payer")
+note = st.text_input("备注", key="add_note")
 
-if st.button("✅ 添加订单到台账"):
+if st.button("✅ 添加订单到台账", key="btn_add"):
     if sell_jpy_input > 0:
         after_platform = sell_jpy_input * (1 - gt_fee_pct / 100)
         after_fixed = after_platform - gt_fixed_fee_jpy
@@ -96,17 +119,17 @@ if st.button("✅ 添加订单到台账"):
 # ---------------- 单条编辑 / 删除 ----------------
 st.subheader("✏️ 编辑 / 🗑️ 删除单条记录")
 if not df.empty:
-    idx_input = st.number_input("输入要操作的【原始序号】", min_value=0, max_value=len(df)-1, value=0)
+    idx_input = st.number_input("输入要操作的【原始序号】", min_value=0, max_value=len(df)-1, value=0, key="edit_idx")
     row_data = df.iloc[idx_input]
 
-    edit_game = st.text_input("游戏名称", value=row_data["游戏名称"])
-    edit_payer = st.text_input("垫款人", value=row_data["垫款人"])
-    edit_note = st.text_input("备注", value=row_data["备注"])
-    edit_sell = st.number_input("售出金额（日元）", value=float(row_data["售出金额(日元)"]), step=100)
-    edit_buy = st.number_input("淘宝进货价（元）", value=float(row_data["淘宝进货价(元)"]), step=0.1)
+    edit_game = st.text_input("【编辑】游戏名称", value=row_data["游戏名称"], key="edit_game")
+    edit_payer = st.text_input("【编辑】垫款人", value=row_data["垫款人"], key="edit_payer")
+    edit_note = st.text_input("【编辑】备注", value=row_data["备注"], key="edit_note")
+    edit_sell = st.number_input("【编辑】售出金额（日元）", value=float(row_data["售出金额(日元)"]), step=100, key="edit_sell")
+    edit_buy = st.number_input("【编辑】淘宝进货价（元）", value=float(row_data["淘宝进货价(元)"]), step=0.1, format="%.2f", key="edit_buy")
 
     col_edit, col_del = st.columns(2)
-    if col_edit.button("编辑这条记录"):
+    if col_edit.button("编辑这条记录", key="btn_save_edit"):
         after_platform = edit_sell * (1 - gt_fee_pct / 100)
         after_fixed = after_platform - gt_fixed_fee_jpy
         rmb_get = after_fixed * rate_jpy_cny * (1 - wise_fee_pct / 100)
@@ -121,7 +144,7 @@ if not df.empty:
         st.session_state["orders"] = df
         st.success("✅ 修改完成！")
 
-    if col_del.button("删除这条记录"):
+    if col_del.button("删除这条记录", key="btn_del"):
         df = df.drop(idx_input).reset_index(drop=True)
         st.session_state["orders"] = df
         st.success("✅ 记录已删除！")
@@ -134,13 +157,12 @@ st.subheader("📈 收益汇总统计")
 today = datetime.now().date()
 this_month = datetime.now().strftime("%Y-%m")
 
+df_today = pd.DataFrame(columns=df.columns)
+df_month = pd.DataFrame(columns=df.columns)
 if not df.empty:
     df["时间"] = pd.to_datetime(df["时间"], errors="coerce")
     df_today = df[df["时间"].dt.date == today]
     df_month = df[df["时间"].dt.strftime("%Y-%m") == this_month]
-else:
-    df_today = pd.DataFrame(columns=df.columns)
-    df_month = pd.DataFrame(columns=df.columns)
 
 col_today, col_month = st.columns(2)
 with col_today:
@@ -171,11 +193,12 @@ if not df.empty:
 else:
     st.info("暂无订单")
 
-# 导出按钮放在最后，一直可见，无数据自动禁用
+# 导出按钮
 st.download_button(
-    "📥 临时导出CSV（下载到本机）",
+    "📥 导出CSV备份",
     data=get_csv_bytes(df),
     file_name="gt_profit_backup.csv",
     mime="text/csv",
-    disabled=df.empty
+    disabled=df.empty,
+    key="btn_export"
 )
