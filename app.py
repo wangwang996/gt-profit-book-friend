@@ -1,7 +1,7 @@
 import streamlit as st
 import pandas as pd
-import time
 from io import BytesIO
+from datetime import datetime
 
 st.set_page_config(page_title="Gametrade 出单利润台账", layout="wide")
 st.title("📊 Gametrade 出单利润台账")
@@ -16,7 +16,9 @@ with st.sidebar:
 
     st.warning("免费 Streamlit 容器休眠重启会清空内存台账！务必定期导出 CSV 备份")
     if st.button("清空全部台账（不可恢复）"):
-        st.session_state["orders"] = pd.DataFrame()
+        st.session_state["orders"] = pd.DataFrame(
+            columns=["时间", "售出金额(日元)", "游戏名称", "淘宝进货价(元)", "垫款人", "备注", "到手人民币", "净利润"]
+        )
         st.success("台账已清空！")
 
 # 初始化订单表
@@ -25,7 +27,7 @@ if "orders" not in st.session_state:
         columns=["时间", "售出金额(日元)", "游戏名称", "淘宝进货价(元)", "垫款人", "备注", "到手人民币", "净利润"]
     )
 
-df = st.session_state["orders"]
+df = st.session_state["orders"].copy()
 
 # ---------------- 导入 CSV 恢复台账 ----------------
 st.subheader("📥 导入CSV备份恢复台账（较少使用）")
@@ -35,8 +37,16 @@ if upload_file is not None:
         load_df = pd.read_csv(upload_file, encoding="utf-8-sig")
         st.session_state["orders"] = load_df
         st.success("✅ 数据导入成功！")
+        df = st.session_state["orders"].copy()
     except Exception as e:
         st.error(f"❌ 导入失败：{e}")
+
+# ---------------- 导出函数 ----------------
+def get_csv_bytes(dataframe):
+    buf = BytesIO()
+    dataframe.to_csv(buf, index=False, encoding="utf-8-sig")
+    buf.seek(0)
+    return buf.getvalue()
 
 # ---------------- 快速试算 ----------------
 st.subheader("⚡快速试算（临时预览，不写入台账）")
@@ -59,26 +69,29 @@ buy_price_input = st.number_input("淘宝进货价（元）", value=0.00, step=0
 payer = st.text_input("垫款人")
 note = st.text_input("备注")
 
-if st.checkbox("添加订单到台账"):
-    after_platform = sell_jpy_input * (1 - gt_fee_pct / 100)
-    after_fixed = after_platform - gt_fixed_fee_jpy
-    rmb_get = after_fixed * rate_jpy_cny * (1 - wise_fee_pct / 100)
-    profit = rmb_get - buy_price_input
-    now_str = time.strftime("%Y-%m-%d %H:%M:%S")
+if st.button("✅ 添加订单到台账"):
+    if sell_jpy_input > 0:
+        after_platform = sell_jpy_input * (1 - gt_fee_pct / 100)
+        after_fixed = after_platform - gt_fixed_fee_jpy
+        rmb_get = after_fixed * rate_jpy_cny * (1 - wise_fee_pct / 100)
+        profit = rmb_get - buy_price_input
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-    new_row = pd.DataFrame([{
-        "时间": now_str,
-        "售出金额(日元)": sell_jpy_input,
-        "游戏名称": game_name,
-        "淘宝进货价(元)": buy_price_input,
-        "垫款人": payer,
-        "备注": note,
-        "到手人民币": round(rmb_get, 2),
-        "净利润": round(profit, 2)
-    }])
-    st.session_state["orders"] = pd.concat([st.session_state["orders"], new_row], ignore_index=True)
-    st.success("✅ 订单已加入台账！")
-    df = st.session_state["orders"]
+        new_row = pd.DataFrame([{
+            "时间": now_str,
+            "售出金额(日元)": sell_jpy_input,
+            "游戏名称": game_name,
+            "淘宝进货价(元)": buy_price_input,
+            "垫款人": payer,
+            "备注": note,
+            "到手人民币": round(rmb_get, 2),
+            "净利润": round(profit, 2)
+        }])
+        st.session_state["orders"] = pd.concat([st.session_state["orders"], new_row], ignore_index=True)
+        st.success("✅ 订单已加入台账！")
+        df = st.session_state["orders"].copy()
+    else:
+        st.warning("售出金额不能为 0")
 
 # ---------------- 单条编辑 / 删除 ----------------
 st.subheader("✏️ 编辑 / 🗑️ 删除单条记录")
@@ -112,35 +125,41 @@ if not df.empty:
         df = df.drop(idx_input).reset_index(drop=True)
         st.session_state["orders"] = df
         st.success("✅ 记录已删除！")
-        df = st.session_state["orders"]
+        df = st.session_state["orders"].copy()
+else:
+    st.info("暂无订单，无法编辑删除")
 
 # ---------------- 收益汇总统计：今日 + 当月 ----------------
 st.subheader("📈 收益汇总统计")
+today = datetime.now().date()
+this_month = datetime.now().strftime("%Y-%m")
+
 if not df.empty:
-    df["时间"] = pd.to_datetime(df["时间"])
-    today_str = time.strftime("%Y-%m-%d")
-    this_month_str = time.strftime("%Y-%m")
+    df["时间"] = pd.to_datetime(df["时间"], errors="coerce")
+    df_today = df[df["时间"].dt.date == today]
+    df_month = df[df["时间"].dt.strftime("%Y-%m") == this_month]
+else:
+    df_today = pd.DataFrame(columns=df.columns)
+    df_month = pd.DataFrame(columns=df.columns)
 
-    df_today = df[df["时间"].dt.date == pd.to_datetime(today_str).date()]
-    df_month = df[df["时间"].dt.strftime("%Y-%m") == this_month_str]
+col_today, col_month = st.columns(2)
+with col_today:
+    st.markdown("### 📅 今日统计")
+    st.write(f"今日成交单数：{len(df_today)} 单")
+    st.write(f"今日总到手人民币：{df_today['到手人民币'].sum():.2f} 元")
+    st.write(f"今日总进货成本：{df_today['淘宝进货价(元)'].sum():.2f} 元")
+    st.write(f"💰 今日净利润合计：{df_today['净利润'].sum():.2f} 元")
 
-    col_today, col_month = st.columns(2)
-    with col_today:
-        st.markdown("### 📅 今日统计")
-        st.write(f"今日成交单数：{len(df_today)} 单")
-        st.write(f"今日总到手人民币：{df_today['到手人民币'].sum():.2f} 元")
-        st.write(f"今日总进货成本：{df_today['淘宝进货价(元)'].sum():.2f} 元")
-        st.write(f"💰 今日净利润合计：{df_today['净利润'].sum():.2f} 元")
+with col_month:
+    st.markdown("### 📆 当月统计")
+    st.write(f"当月成交单数：{len(df_month)} 单")
+    st.write(f"当月总到手人民币：{df_month['到手人民币'].sum():.2f} 元")
+    st.write(f"当月总进货成本：{df_month['淘宝进货价(元)'].sum():.2f} 元")
+    st.write(f"💰 当月净利润合计：{df_month['净利润'].sum():.2f} 元")
 
-    with col_month:
-        st.markdown("### 📆 当月统计")
-        st.write(f"当月成交单数：{len(df_month)} 单")
-        st.write(f"当月总到手人民币：{df_month['到手人民币'].sum():.2f} 元")
-        st.write(f"当月总进货成本：{df_month['淘宝进货价(元)'].sum():.2f} 元")
-        st.write(f"💰 当月净利润合计：{df_month['净利润'].sum():.2f} 元")
-
-    # 全部台账汇总
-    st.markdown("### 📋 全部台账汇总")
+# 全部台账汇总
+st.markdown("### 📋 全部台账汇总")
+if not df.empty:
     total_sell_jpy = df["售出金额(日元)"].sum()
     total_buy_cny = df["淘宝进货价(元)"].sum()
     total_get_cny = df["到手人民币"].sum()
@@ -148,14 +167,15 @@ if not df.empty:
     cnt = len(df)
     st.write(f"订单总数：{cnt}｜总售出日元：{total_sell_jpy}")
     st.write(f"合计进货成本：{total_buy_cny:.2f} 元｜合计到手：{total_get_cny:.2f} 元｜合计净利润：{total_profit:.2f} 元")
-
     st.dataframe(df, use_container_width=True)
-
-    # 导出 CSV
-    def to_csv_bytes(data):
-        output = BytesIO()
-        data.to_csv(output, index=False, encoding="utf-8-sig")
-        return output.getvalue()
-    st.download_button("📥 临时导出CSV（下载到本机）", data=to_csv_bytes(df), file_name="gt_profit_backup.csv", mime="text/csv")
 else:
     st.info("暂无订单")
+
+# 导出按钮放在最后，一直可见，无数据自动禁用
+st.download_button(
+    "📥 临时导出CSV（下载到本机）",
+    data=get_csv_bytes(df),
+    file_name="gt_profit_backup.csv",
+    mime="text/csv",
+    disabled=df.empty
+)
