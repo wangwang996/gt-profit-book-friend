@@ -44,15 +44,16 @@ with st.sidebar:
         )
         st.success("✅ 台账已清空！")
 
-# 初始化 + 强制清洗整张表，保证类型统一
+# 清洗函数：强制全部数值列转为 float64，NaN 填充 0.0
 def clean_df(df_raw):
     df = df_raw.copy()
     numeric_cols = ["售出金额(日元)", "淘宝进货价(元)", "到手人民币", "净利润"]
     for c in numeric_cols:
         if c in df.columns:
-            df[c] = pd.to_numeric(df[c], errors="coerce").fillna(0.0)
+            df[c] = pd.to_numeric(df[c], errors="coerce").astype("float64").fillna(0.0)
     return df
 
+# 初始化
 if "orders" not in st.session_state:
     st.session_state["orders"] = pd.DataFrame(
         columns=["时间", "售出金额(日元)", "游戏名称", "淘宝进货价(元)", "垫款人", "备注", "到手人民币", "净利润"]
@@ -85,7 +86,7 @@ def get_csv_bytes(dataframe):
 # ---------------- 快速试算 ----------------
 st.subheader("⚡快速试算（临时预览，不写入台账）")
 col1, col2 = st.columns(2)
-sell_jpy = col1.number_input("试算：售价日元", value=0, step=100, key="test_sell")
+sell_jpy = col1.number_input("试算：售价日元", value=0.0, step=100.0, key="test_sell")
 buy_cny = col2.number_input("试算：淘宝进货价(元)", value=0.00, step=0.1, format="%.2f", key="test_buy")
 
 if sell_jpy > 0:
@@ -97,7 +98,7 @@ if sell_jpy > 0:
 
 # ---------------- 添加新订单 ----------------
 st.subheader("➕ 添加新订单（自动记录北京时间）")
-sell_jpy_input = st.number_input("售出金额（日元）", value=0, step=100, key="add_sell")
+sell_jpy_input = st.number_input("售出金额（日元）", value=0.0, step=100.0, key="add_sell")
 game_name = st.text_input("游戏名称", key="add_game")
 buy_price_input = st.number_input("淘宝进货价（元）", value=0.00, step=0.1, format="%.2f", key="add_buy")
 payer = st.text_input("垫款人", key="add_payer")
@@ -127,18 +128,28 @@ if st.button("✅ 添加订单到台账", key="btn_add"):
     else:
         st.warning("售出金额不能为 0")
 
-# ---------------- 编辑删除：改用表单隔离，避免实时读取行爆炸 ----------------
+# ---------------- 编辑删除：安全取值 ----------------
 st.subheader("✏️ 编辑 / 🗑️ 删除单条记录")
 if not df.empty:
     idx_input = st.number_input("输入要操作的【原始序号】", min_value=0, max_value=len(df)-1, value=0, key="edit_idx")
     row = df.iloc[idx_input]
 
+    # 安全取值兜底
+    def safe_num(v):
+        try:
+            return float(v)
+        except:
+            return 0.0
+
+    val_sell = safe_num(row["售出金额(日元)"])
+    val_buy = safe_num(row["淘宝进货价(元)"])
+
     with st.form("edit_form"):
         edit_game = st.text_input("【编辑】游戏名称", value=str(row["游戏名称"]))
         edit_payer = st.text_input("【编辑】垫款人", value=str(row["垫款人"]))
         edit_note = st.text_input("【编辑】备注", value=str(row["备注"]))
-        edit_sell = st.number_input("【编辑】售出金额（日元）", value=float(row["售出金额(日元)"]), step=100)
-        edit_buy = st.number_input("【编辑】淘宝进货价（元）", value=float(row["淘宝进货价(元)"]), step=0.1, format="%.2f")
+        edit_sell = st.number_input("【编辑】售出金额（日元）", value=val_sell, step=100.0)
+        edit_buy = st.number_input("【编辑】淘宝进货价（元）", value=val_buy, step=0.1, format="%.2f")
 
         sub_edit, sub_del = st.columns(2)
         save_btn = sub_edit.form_submit_button("保存修改")
