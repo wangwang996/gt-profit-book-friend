@@ -58,6 +58,11 @@ upload_file = st.file_uploader("上传备份CSV文件恢复数据", type=["csv"]
 if upload_file is not None:
     try:
         load_df = pd.read_csv(upload_file, encoding="utf-8-sig")
+        # 清洗数值列，防止混合类型报错
+        num_cols = ["售出金额(日元)", "淘宝进货价(元)", "到手人民币", "净利润"]
+        for c in num_cols:
+            if c in load_df.columns:
+                load_df[c] = pd.to_numeric(load_df[c], errors="coerce").fillna(0)
         st.session_state["orders"] = load_df
         st.success("✅ 数据导入成功！")
         df = st.session_state["orders"].copy()
@@ -122,11 +127,18 @@ if not df.empty:
     idx_input = st.number_input("输入要操作的【原始序号】", min_value=0, max_value=len(df)-1, value=0, key="edit_idx")
     row_data = df.iloc[idx_input]
 
-    edit_game = st.text_input("【编辑】游戏名称", value=row_data["游戏名称"], key="edit_game")
-    edit_payer = st.text_input("【编辑】垫款人", value=row_data["垫款人"], key="edit_payer")
-    edit_note = st.text_input("【编辑】备注", value=row_data["备注"], key="edit_note")
-    edit_sell = st.number_input("【编辑】售出金额（日元）", value=float(row_data["售出金额(日元)"]), step=100, key="edit_sell")
-    edit_buy = st.number_input("【编辑】淘宝进货价（元）", value=float(row_data["淘宝进货价(元)"]), step=0.1, format="%.2f", key="edit_buy")
+    # 容错：转数字，失败就给 0
+    def safe_float(val):
+        try:
+            return float(val)
+        except:
+            return 0.0
+
+    edit_game = st.text_input("【编辑】游戏名称", value=str(row_data["游戏名称"]), key="edit_game")
+    edit_payer = st.text_input("【编辑】垫款人", value=str(row_data["垫款人"]), key="edit_payer")
+    edit_note = st.text_input("【编辑】备注", value=str(row_data["备注"]), key="edit_note")
+    edit_sell = st.number_input("【编辑】售出金额（日元）", value=safe_float(row_data["售出金额(日元)"]), step=100, key="edit_sell")
+    edit_buy = st.number_input("【编辑】淘宝进货价（元）", value=safe_float(row_data["淘宝进货价(元)"]), step=0.1, format="%.2f", key="edit_buy")
 
     col_edit, col_del = st.columns(2)
     if col_edit.button("编辑这条记录", key="btn_save_edit"):
