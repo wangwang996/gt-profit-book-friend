@@ -2,8 +2,6 @@ import streamlit as st
 import pandas as pd
 import sqlite3
 from datetime import datetime
-from io import BytesIO
-from webdav3.client import Client
 
 st.set_page_config(page_title="Gametrade 出单利润台账", layout="wide")
 st.title("📊 Gametrade 出单利润台账【多人共享·去重版】")
@@ -98,7 +96,7 @@ with st.sidebar:
         "Wise兑换费率(%)", value=0.00, step=0.01, format="%.2f", key="wise_fee"
     )
 
-    st.warning("Streamlit免费云容器休眠后会清空本地数据库，重要数据务必导出CSV/备份")
+    st.warning("Streamlit免费云容器休眠后会清空本地数据库，重要数据务必导出CSV备份！")
     if st.button("清空全部台账（不可恢复）", key="clear_all"):
         clear_all()
         st.success("✅ 全部台账清空！")
